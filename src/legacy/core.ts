@@ -28,9 +28,9 @@ const SAVE_KEY = 'solsys-v6-settings';
 /* 画质档：dpr 控制分辨率缩放（直接决定 Shader 片元开销）；
    solarGran 控制米粒组织采样强度；后处理仅中高档启用。日冕为单 quad，开销恒定。 */
 const QUALITY = {
-  low:   { key:'low',   dpr: 1,   seg: 32, stars: 1400, belt: 600,  oort: 1200, aniso: 1, solarGran: 0.6, bloom: { strength: .38, radius: .4,  threshold: 1.3 } },
-  mid:   { key:'mid',   dpr: 1.5, seg: 48, stars: 2600, belt: 1100, oort: 2200, aniso: 4, solarGran: 1.0, bloom: { strength: .55, radius: .5,  threshold: 1.25 } },
-  ultra: { key:'ultra', dpr: 0,   seg: 72, stars: 5000, belt: 1800, oort: 3600, aniso: 8, solarGran: 1.0, bloom: { strength: .72, radius: .56, threshold: 1.2 } },
+  low:   { key:'low',   dpr: 1,   seg: 32, stars: 1400, belt: 600,  oort: 1200, aniso: 1, solarGran: 0.6, wind: 500,  bloom: { strength: .45, radius: .5, threshold: 1.15 } },
+  mid:   { key:'mid',   dpr: 1.5, seg: 48, stars: 2600, belt: 1100, oort: 2200, aniso: 4, solarGran: 1.0, wind: 1300, bloom: { strength: .55, radius: .58, threshold: 1.12 } },
+  ultra: { key:'ultra', dpr: 0,   seg: 72, stars: 5000, belt: 1800, oort: 3600, aniso: 8, solarGran: 1.0, wind: 2600, bloom: { strength: .8, radius: .68, threshold: 1.08 } },
 };
 // 设置不落盘：仅从 URL hash 读取画质档（#q=low|mid|ultra），其余用默认值
 let saved = {};
@@ -69,14 +69,14 @@ const MILKY_URL_ALT = 'https://cdn.jsdelivr.net/gh/vasturiano/three-globe@master
    真实比值与压缩后比值在 ⓘ 说明浮层逐项公开。 */
 const AU_IN_RE  = 23481;                 // 1 AU = 149,597,870 km ÷ 6,371 km
 const DIST_P    = 0.55;                  // 距离压缩指数（轨道/月球/卫星）
-const BODY_Q    = 0.78;                  // 半径压缩指数（天体，弱压缩→太阳更突出）
+const BODY_Q    = 0.90;                  // 中文注释：半径压缩指数（弱压缩，木星/土星明显大、冰巨次之、类地小而可辨）
 const R_EARTH   = 0.4;                   // 地球显示半径（单位）
 const fDist     = xRE => R_EARTH * Math.pow(xRE, DIST_P);
 const fBody     = xRE => R_EARTH * Math.pow(xRE, BODY_Q);
 const bodyR     = rE  => fBody(rE);      // 天体半径
 const orbitR    = aAU => fDist(AU_IN_RE * aAU);  // 行星轨道半径（aAU = 天文单位）
-const SUN_ART   = 1.7;                   // 太阳艺术放大倍数（在统一比例函数之外，UI 已标注口径）
-const SUN_R     = bodyR(109.2) * SUN_ART; // 696,000 km = 109.2 R⊕ → 同函数 15.6 ×1.7 ≈ 26.5，仍小于水星轨道 60
+const SUN_ART   = 1.5;                   // 太阳艺术放大倍数（在统一比例函数之外，UI 已标注口径）
+const SUN_R     = bodyR(109.2) * SUN_ART; // 中文注释：同函数 27.3 ×1.5 ≈ 41.0，仍小于水星轨道 60（巨物感，UI 已标注）
 const MOON_DIST = fDist(60.3);           // 384,400 km ÷ 6,371 km = 60.3 R⊕ → 3.81
 const GEO_DIST  = fDist(6.6);            // 42,164 km ÷ 6,371 km = 6.6 R⊕ → 1.13
 const MOON_INC  = 5.145;
@@ -121,14 +121,14 @@ const galaxyScene = new THREE.Scene();          // 银河系场景（简化模�
 let mode = 'solar';                              // 'solar' | 'galaxy'
 
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 8000);
-camera.position.set(280, 400, 640);   // 全景：覆盖海王星 659 与冥王星 766 轨道
+camera.position.set(170, 120, 340);   // 中文注释：首屏英雄机位——太阳占据大画面，内行星在旁显小形成尺度压迫
 
 const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Q.dpr === 0 ? Math.min(devicePixelRatio, 2.5) : Q.dpr);
 // ACES 电影级色调映射：高光滚降保住太阳暖金层次，曝光 1.12 与 Bloom 阈值配套标定
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.08; // 中文注释：接近基准版 1.12，太阳 HDR 增亮后略回落保层次
 stage.appendChild(renderer.domElement);
 
 const labelRenderer = new CSS2DRenderer({ element: document.getElementById('labels-root') });
@@ -141,8 +141,8 @@ controls.dampingFactor = .06;
 controls.minDistance = 1.5;
 controls.maxDistance = 1500;
 
-scene.add(new THREE.AmbientLight(0x334466, .22));
-const sunLight = new THREE.PointLight(0xfff2dd, 2.6, 0, 0);
+scene.add(new THREE.AmbientLight(0x334466, .12)); // 中文注释：环境光压低，行星明暗界线更锐利、夜面更深
+const sunLight = new THREE.PointLight(0xfff2dd, 3.6, 0, 0); // 中文注释：行星受光同步增强，向阳面更亮
 scene.add(sunLight);
 galaxyScene.add(new THREE.AmbientLight(0x445577, .5));
 const galLight = new THREE.PointLight(0xffeecc, 1.6, 0, 0);
@@ -416,7 +416,7 @@ const BODIES = [
 const SUN_INFO = {
   key:'sun', name:'太阳 Sun', tag:'系统唯一的恒星与光源',
   facts:{ '质量':'占太阳系总质量的 99.86%','半径':'696,000 km（地球的 109 倍）','表面温度':'约 5,500 °C','核心温度':'约 1,500 万 °C','光谱型':'G2V 黄矮星','年龄':'约 46 亿年' },
-  desc:'画面中太阳在统一比例函数的基础上再 <b>×1.7 艺术放大</b>以凸显恒星的体量压迫感（口径见比例说明），行星间相对比例不受影响。太阳占太阳系总质量的 <b>99.86%</b>。画面贴图来自真实太阳表面影像。太阳正带着整个太阳系以约 220 km/s 绕银河系中心公转——点击左上"银河系模式"观看这个尺度放大千万亿倍的宏大运动。' };
+  desc:'画面中太阳在统一比例函数的基础上再 <b>×1.5 艺术放大</b>以凸显恒星的体量压迫感（口径见比例说明），行星间相对比例不受影响。太阳占太阳系总质量的 <b>99.86%</b>。画面贴图来自真实太阳表面影像。太阳正带着整个太阳系以约 220 km/s 绕银河系中心公转——点击左上"银河系模式"观看这个尺度放大千万亿倍的宏大运动。' };
 
 const MOON_INFO = {
   key:'moon', name:'月球 Moon', tag:'地球唯一的天然卫星',
@@ -440,24 +440,24 @@ const SAT_INFO = {
 
 const MOON_DEFS = {
   jupiter: [
-    { key:'io', name:'木卫一 Io', rE:0.286, dist:4.3, period:1.769, proc:[[224,196,88],[168,120,44],[240,224,150]], craters:18,
+    { key:'io', name:'木卫一 Io', rE:0.286, dist:5.4, period:1.769, proc:[[224,196,88],[168,120,44],[240,224,150]], craters:18,
       facts:{ '半径':'1,821 km','公转周期':'1.77 天','特征':'400+ 座活火山','已知':'太阳系火山活动最剧烈的天体' },
       desc:'木星与其他伽利略卫星的引力拉锯不断揉捏它的内部（潮汐加热），硫磺火山把表面染成黄橙色。' },
-    { key:'europa', name:'木卫二 Europa', rE:0.245, dist:5.6, period:3.551, proc:[[222,214,200],[168,150,140],[240,236,228]], craters:5,
+    { key:'europa', name:'木卫二 Europa', rE:0.245, dist:7.0, period:3.551, proc:[[222,214,200],[168,150,140],[240,236,228]], craters:5,
       facts:{ '半径':'1,561 km','公转周期':'3.55 天','特征':'冰壳下的全球液态海洋','地位':'地外生命最热门候选地之一' },
       desc:'冰壳之下是被潮汐加热维持的<b>全球性液态海洋</b>——水量约为地球海洋的两倍。' },
-    { key:'ganymede', name:'木卫三 Ganymede', rE:0.413, dist:7.3, period:7.155, proc:[[150,138,126],[92,82,74],[200,192,182]], craters:40,
+    { key:'ganymede', name:'木卫三 Ganymede', rE:0.413, dist:9.1, period:7.155, proc:[[150,138,126],[92,82,74],[200,192,182]], craters:40,
       facts:{ '半径':'2,634 km','公转周期':'7.15 天','地位':'太阳系最大的卫星（比水星还大）','特技':'唯一拥有自身磁场的卫星' },
       desc:'太阳系<b>最大的卫星</b>，也是唯一拥有<b>自身磁场</b>的卫星。' },
-    { key:'callisto', name:'木卫四 Callisto', rE:0.378, dist:9.5, period:16.689, proc:[[118,104,92],[64,56,50],[180,170,158]], craters:90,
+    { key:'callisto', name:'木卫四 Callisto', rE:0.378, dist:11.9, period:16.689, proc:[[118,104,92],[64,56,50],[180,170,158]], craters:90,
       facts:{ '半径':'2,410 km','公转周期':'16.69 天','特征':'太阳系陨石坑最密集的天体','意义':'40 亿年未变的古老表面' },
       desc:'表面<b>40 亿年几乎没有变化</b>——陨石坑密到互相重叠。' },
   ],
   saturn: [
-    { key:'enceladus', name:'土卫二 Enceladus', rE:0.0395, dist:6.7, period:1.370, proc:[[235,240,244],[200,212,222],[250,252,255]], craters:4,
+    { key:'enceladus', name:'土卫二 Enceladus', rE:0.0395, dist:8.7, period:1.370, proc:[[235,240,244],[200,212,222],[250,252,255]], craters:4,
       facts:{ '半径':'252 km','公转周期':'1.37 天','特征':'南极"虎纹"裂缝喷出水冰羽流','意义':'羽流成分证实冰下海洋' },
       desc:'南极的"虎纹"裂缝向太空<b>喷出水冰羽流</b>，甚至供养了土星的 E 环。' },
-    { key:'titan', name:'土卫六 Titan', rE:0.404, dist:8.9, period:15.945, proc:'titan',
+    { key:'titan', name:'土卫六 Titan', rE:0.404, dist:11.6, period:15.945, proc:'titan',
       facts:{ '半径':'2,575 km（比水星还大）','公转周期':'15.95 天','大气':'浓密氮气大气（气压为地球 1.5 倍）','奇观':'甲烷湖泊与甲烷雨','着陆':'2005 年惠更斯探测器' },
       desc:'唯一拥有<b>浓密大气</b>的卫星，表面有<b>甲烷湖泊与甲烷雨</b>——被称为"原始地球的冰冻版本"。' },
   ],

@@ -58,5 +58,15 @@ await shot('09-fly-desktop', base, { width: 1440, height: 900 }, 5000, async pag
   const after = await page.evaluate(() => window.__sim.camera.position.toArray());
   console.log('fly move:', before.map(v=>v.toFixed(1)).join(','), '->', after.map(v=>v.toFixed(1)).join(','));
 });
+// 太阳近景飞掠：贴近光球看日冕/日珥/太阳风
+await shot('10-sun-close', base, { width: 1440, height: 900 }, 5000, async page => {
+  await page.evaluate(() => window.__sim.goto(0, 26, 92, [0,0,0]));
+  await page.waitForTimeout(3500);
+});
+// 地球旁对比：地球近景中太阳辉光与明暗界线
+await shot('11-earth-sun', base + '?body=earth', { width: 1440, height: 900 }, 7000);
+// 木星/土星体量对比
+await shot('12-jupiter', base + '?body=jupiter', { width: 1440, height: 900 }, 7000);
+await shot('13-saturn', base + '#view=saturn', { width: 1440, height: 900 }, 7000);
 console.log('ERRORS:', JSON.stringify(errors, null, 1));
 await browser.close(); server.close();

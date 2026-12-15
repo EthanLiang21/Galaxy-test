@@ -8,6 +8,9 @@ if (Q.bloom){
   renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), Q.bloom.strength, Q.bloom.radius, Q.bloom.threshold));
+  // 中文注释：第二层大半径 Bloom——太阳的大尺度辉光翼（PSF 散射），低画质跳过保帧率
+  if (Q.key !== 'low')
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .18, .92, 1.25));
   // 中文注释：引力透镜后期（仅银河模式启用）——屏幕空间弯曲银心周围星光，
   // 独立实现的艺术化近似：偏折角随距黑洞投影中心距离衰减，阴影区压黑。
   lensPass = new THREE.ShaderPass({
@@ -58,7 +61,7 @@ let rotSlowOn = !!saved.slow;
 if (innerWidth <= 760) document.body.classList.add('compact-labels');
 addEventListener('resize', () => document.body.classList.toggle('compact-labels', innerWidth <= 760));
 let flyMode = false;
-const camStateSolar = { pos: new THREE.Vector3(280, 400, 640), tgt: new THREE.Vector3() };
+const camStateSolar = { pos: new THREE.Vector3(170, 120, 340), tgt: new THREE.Vector3() }; // 中文注释：首屏英雄机位，太阳占屏、行星显小
 const camStateGalaxy = { pos: new THREE.Vector3(38, 138, 196), tgt: new THREE.Vector3() }; // 中文注释：银河全景机位（斜俯瞰，盘面完整入画）
 
 const $ = id => document.getElementById(id);
@@ -206,10 +209,10 @@ renderer.domElement.addEventListener('pointerup', e => {
 /* 视角预设：随统一比例尺度联动（地球轨道 101、冥王星 766、奥尔特云 ~850）。
    太阳特写用 SUN_R 相对定位，确保改比例后仍紧贴光球。 */
 const PRESETS = {
-  panorama: { pos: [280, 400, 640], target: [0, 0, 0] },
+  panorama: { pos: [170, 120, 340], target: [0, 0, 0] }, // 中文注释：全景机位拉近——太阳巨物感优先，外行星轨道可滚轮拉远看
   top:      { pos: [0, 1000, 0.01], target: [0, 0, 0] },
   ecliptic: { pos: [0, 12, 980],     target: [0, 0, 0] },
-  sun:      { pos: [0, SUN_R * 1.8, SUN_R * 4.4], target: [0, 0, 0] },
+  sun:      { pos: [0, SUN_R * 1.6, SUN_R * 3.6], target: [0, 0, 0] }, // 中文注释：太阳特写贴近光球，日冕/日珥/太阳风入画
   edge:     { pos: [1020, 680, 1450], target: [0, 0, 0] },
 };
 function focusPlanet(pl, camOff){
@@ -225,7 +228,7 @@ function applyPreset(key, keepSelect){
   if (key === 'earth'){ focusPlanet(earthObj, new THREE.Vector3(MOON_DIST*1.15, MOON_DIST*.58, MOON_DIST*1.15)); return; }  // 视野覆盖月球轨道与 GEO
   if (key === 'sats'){ focusPlanet(earthObj, new THREE.Vector3(GEO_DIST*2.0, GEO_DIST*1.0, GEO_DIST*2.0)); return; }       // 近景看清卫星模型结构
   if (key === 'saturn'){
-    focusPlanet(planets.find(p => p.body.key === 'saturn'), new THREE.Vector3(11, 6, 11)); return;  // 土星环外径约 2.27R，11 单位足够
+    focusPlanet(planets.find(p => p.body.key === 'saturn'), new THREE.Vector3(17, 9.5, 17)); return;  // 中文注释：土星变大后特写机位外扩，环系完整入画
   }
   if (key.startsWith('p_')){
     const pl = planets.find(p => p.body.key === key.slice(2));
@@ -236,6 +239,8 @@ function applyPreset(key, keepSelect){
   }
   const pr = PRESETS[key];
   camera.position.set(...pr.pos);
+  // 中文注释：竖屏全景按宽高比拉远，保证太阳辉光与内行星完整入画
+  if (key === 'panorama' && camera.aspect < 1) camera.position.multiplyScalar(1.25 / Math.sqrt(Math.max(camera.aspect, 0.42)));
   controls.target.set(...pr.target);
   if (!keepSelect) deselect();
 }

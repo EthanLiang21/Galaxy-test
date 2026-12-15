@@ -171,6 +171,12 @@ function updateSolar(dt){
     }
     inst.instanceMatrix.needsUpdate = true;
   }
+  // 中文注释：辉光距离自适应——近飞掠时光晕/光条收敛防糊屏，远景保持震撼亮度
+  const camDistSun = camera.position.length();
+  haloShell.material.uniforms.uBoost.value = THREE.MathUtils.clamp(camDistSun / (SUN_R * 9), 0.5, 1.0);
+  streakUniforms.uFade.value = THREE.MathUtils.clamp((camDistSun / SUN_R - 1.6) / 3.2, 0.12, 1);
+  coronaUniforms.uDensity.value = THREE.MathUtils.clamp(camDistSun / (SUN_R * 6), 0.7, 1.2);
+  for (const m of prominenceMats) m.opacity = 0.3 + 0.24 * (0.5 + 0.5 * Math.sin(shaderTime * 0.7 + m.userData.phase));
   sunMesh.rotation.y = TAU * (simDays / rotFactor()) / 25.4;
   chromoMesh.rotation.y = sunMesh.rotation.y;   // 色球随光球自转（针状体跟随磁场）
   updateEclipseVisuals();
@@ -341,7 +347,7 @@ window.__sim = { setDays: d => { simDays = d; }, camera, cometRuntime, planets,
   setTgt: (x,y,z) => controls.target.set(x,y,z) };
 animate();
 const hashView = location.hash.match(/view=(\w+)/);
-applyPreset(hashView ? hashView[1] : (innerWidth <= 760 ? 'earth' : 'panorama'));
+applyPreset(hashView ? hashView[1] : 'panorama'); // 中文注释：首屏统一英雄机位（太阳占屏），移动端已按宽高比拉远
 const hashDemo = location.hash.match(/demo=(\w+)/);
 if (hashDemo && hashDemo[1] === 'eclipse') setTimeout(eclipseDemo, 400);
 if (location.hash.includes('mode=galaxy')) doSetMode('galaxy');

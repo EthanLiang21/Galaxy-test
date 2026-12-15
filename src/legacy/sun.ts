@@ -81,7 +81,7 @@ const sunMesh = new THREE.Mesh(
         float spot = max(texSpot * 0.55, noiseSpot * 0.6);
         // 光球色温：5778K 炽热黄白（真实太空影像呈暖金白，非灰白）；贴图明暗只作微调，避免斑驳
         float texLum = dot(base, vec3(0.299, 0.587, 0.114));
-        vec3 col = vec3(1.0, 0.52, 0.17) * (0.82 + 0.30 * texLum); // 中文注释：色温加深，避免 ACES 后整盘发白
+        vec3 col = vec3(1.0, 0.72, 0.38) * (0.96 + 0.12 * texLum); // 中文注释：对齐 Spaces 基准版暖金色温（此前防过曝压暗过头）
         col *= (0.88 + 0.24 * gran * uGran); // 中文注释：米粒对比增强，近景可辨对流胞元       // 米粒柔和起伏（发光的等离子体，不是固体颗粒）
         col = mix(col, vec3(0.34, 0.15, 0.05), spot * 0.85);
         // 临边昏暗 I(μ)/I(1)=1-u(1-μ)-v(1-μ)²，u=.47 v=.23 @550nm
@@ -92,9 +92,11 @@ const sunMesh = new THREE.Mesh(
         col *= limb;
         // 临边色温红移：边缘更橙红（真实：短波临边昏暗更强）
         col *= mix(vec3(1.0), vec3(1.0, 0.86, 0.68), x*x*0.7);
-        // HDR 光球：亮度 2.5（超过 Bloom 阈值 1.25）→ 核心炽白、边缘暖金，
-        // 经 Reinhard 映射后仍保留亮度层次；辉光层叠加暖金 PSF 翼，形成发光恒星观感
-        gl_FragColor = vec4(col * 1.48, 1.0); // 中文注释：HDR 亮度下调，保留暖金层次而非过曝白盘
+        // 中文注释：盘心真实过曝——μ 大处向炽白黄偏移（5778K 核心亮度远超传感器动态范围），
+        // 临边仍暖金且米粒/黑子细节保留，形成「亮核 + 金边」的恒星观感而非均匀白盘
+        col = mix(col, vec3(1.06, 0.99, 0.90), pow(mu, 2.2) * 0.22);
+        // HDR 光球：亮度 2.9 远超 Bloom 阈值，ACES 滚降后核心炽白、边缘暖金分层
+        gl_FragColor = vec4(col * 2.1, 1.0); // 中文注释：略高于基准版 2.3，亮而不糊
       }`
   })
 );
@@ -129,7 +131,7 @@ const chromoMesh = new THREE.Mesh(
         float spic = fbm3(S * 22.0 + vec3(0.0, uTime * 0.12, 0.0));
         float filaments = smoothstep(0.45, 0.8, spic);   // 针状体细丝
         vec3 hAlpha = vec3(1.0, 0.34, 0.42);             // Hα 粉红
-        gl_FragColor = vec4(hAlpha * rim * (0.45 + 0.55*filaments), rim);
+        gl_FragColor = vec4(hAlpha * rim * (0.8 + 0.95*filaments), rim); // 中文注释：Hα 临边增亮，近景日珥感更强
       }`
   })
 );
@@ -146,7 +148,7 @@ const coronaVert = `
   varying vec2 vUv;
   void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const coronaMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(SUN_R * 5.2, SUN_R * 5.2),
+  new THREE.PlaneGeometry(SUN_R * 5.6, SUN_R * 5.6),
   new THREE.ShaderMaterial({
     uniforms: coronaUniforms, transparent:true,
     blending: THREE.AdditiveBlending, depthWrite:false, depthTest:false,
@@ -157,9 +159,9 @@ const coronaMesh = new THREE.Mesh(
       ${GLSL_NOISE3}
       void main(){
         // 圆盘坐标：p = 相对太阳中心的屏幕偏移，单位=太阳半径（1.0 为光球边缘）
-        vec2 p = (vUv - 0.5) * 5.2;
+        vec2 p = (vUv - 0.5) * 5.6;
         float r = length(p);
-        if(r < 0.985 || r > 2.6) discard;               // 光球内部与过远处不画
+        if(r < 0.985 || r > 2.8) discard;               // 光球内部与过远处不画
         float ang = atan(p.y, p.x);                      // 方位角
         float h = p.y / r;                               // sin(纬度)
         float lat = abs(h);
@@ -185,10 +187,10 @@ const coronaMesh = new THREE.Mesh(
         float fMix = smoothstep(2.0, 3.2, r) * 0.45;
         vec3 col = mix(vec3(1.0, 0.995, 0.985), vec3(1.0, 0.955, 0.88), fMix);
         // 亮度映射：真实面亮度 ~1e-6 光球；此处按视觉可读压缩（ⓘ 标注为视觉增强）
-        float I = radial * limbBoost * structure * uDensity * 0.62;
+        float I = radial * limbBoost * structure * uDensity * 0.7; // 中文注释：日冕整体增亮，流光结构可读
         I = pow(I, 0.73);                                 // 动态范围压缩：内冕亮、外冕柔和可见
-        I *= smoothstep(2.6, 2.05, r);                    // 外缘柔和淡出，避免硬裁剪
-        I = min(I, 0.9);                                  // 封顶略低于 Bloom 阈值
+        I *= smoothstep(2.8, 2.15, r);                    // 外缘柔和淡出，避免硬裁剪
+        I = min(I, 1.1);                                  // 中文注释：内冕允许喂入 Bloom，外冕仍柔和
         gl_FragColor = vec4(col * I, I);
       }`
   })
@@ -205,31 +207,31 @@ coronaMesh.onBeforeRender = function(renderer, scene, camera){
    放在光球之后叠加（renderOrder=2），Additive 混合让边缘自然外溢；
    峰值受控在 Bloom 阈值以下，不淹没米粒/黑子细节。 */
 const haloShell = new THREE.Mesh(
-  new THREE.PlaneGeometry(SUN_R * 3.8, SUN_R * 3.8),
+  new THREE.PlaneGeometry(SUN_R * 4.6, SUN_R * 4.6),
   new THREE.ShaderMaterial({
-    uniforms: { uTime: coronaUniforms.uTime },
+    uniforms: { uTime: coronaUniforms.uTime, uBoost: { value: 1 } }, // 中文注释：uBoost 随相机距离动态增亮（近飞掠更震撼）
     transparent:true, blending: THREE.AdditiveBlending, depthWrite:false, depthTest:false,
     vertexShader: coronaVert,
     fragmentShader: `
-      uniform float uTime; varying vec2 vUv;
+      uniform float uTime; uniform float uBoost; varying vec2 vUv;
       ${GLSL_NOISE3}
       void main(){
-        vec2 p = (vUv - 0.5) * 3.8;
+        vec2 p = (vUv - 0.5) * 4.6;
         float r = length(p);
-        if(r < 0.97 || r > 1.9) discard;              // 1.0–1.9 R☉，覆盖内冕并向外柔和过渡
+        if(r < 0.97 || r > 2.3) discard;              // 中文注释：1.0–2.9 R☉ 大尺度 PSF 散射翼
         // 方位不规则调制：真实散射辉光受日冕结构影响，绝不是正圆环
         float ang = atan(p.y, p.x);
         float azim = 0.72 + 0.55 * fbm3(vec3(cos(ang)*3.1, sin(ang)*3.1, uTime*0.01));
         // ① 炽白内缘：贴光球边界，峰值受控且衰减展宽，柔和淡入避免硬边
         float edgeFade = smoothstep(0.97, 1.01, r);    // 从 0 平滑升到 1，消除硬圆环
-        float inner = 0.30 * exp(-(r - 1.0) * 15.0);
+        float inner = 0.34 * exp(-(r - 1.0) * 12.0);
         // ② 暖金主晕：中距离主导辉光（幂律衰减）
-        float mainGlow = 0.36 * pow(r, -3.4);
+        float mainGlow = 0.30 * pow(r, -3.2);
         // ③ 柔光翼：大尺度极低亮度散射
-        float wing = 0.10 * pow(r, -1.9);
-        float glow = (inner + mainGlow + wing) * smoothstep(1.9, 1.45, r) * edgeFade * azim;
-        // Additive 下控制总量不过饱和：强暖金（G/B 显著低于 R）
-        vec3 color = vec3(1.0, 0.72, 0.36);
+        float wing = 0.08 * pow(r, -1.8);
+        float glow = (inner + mainGlow + wing) * smoothstep(2.3, 1.8, r) * edgeFade * azim * uBoost;
+        // 中文注释：克制色散——内缘近白金、外缘深橙，模拟镜头色差边缘
+        vec3 color = mix(vec3(1.0, 0.88, 0.62), vec3(1.0, 0.55, 0.20), smoothstep(1.0, 2.2, r));
         gl_FragColor = vec4(color * glow, glow);
       }`
   })
@@ -238,5 +240,108 @@ haloShell.renderOrder = 2;
 haloShell.onBeforeRender = function(renderer, scene, camera){ camera.getWorldQuaternion(this.quaternion); };
 sunGroup.add(haloShell);
 
-scene.add(sunGroup);
 
+/* 中文注释：变形镜头横向光条（anamorphic streak）——强光源的电影化签名。
+   宽而极扁的 billboard，纵向高斯衰减 + 横向幂律衰减，中心暖白、两端冷蓝微偏；
+   强度克制且随距离淡入淡出，远景可见、贴脸时自动收敛不糊屏。 */
+const streakUniforms = { uTime: coronaUniforms.uTime, uFade: { value: 1 } };
+const streakMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(SUN_R * 10, SUN_R * 1.0),
+  new THREE.ShaderMaterial({
+    uniforms: streakUniforms, transparent:true,
+    blending: THREE.AdditiveBlending, depthWrite:false, depthTest:false,
+    vertexShader: coronaVert,
+    fragmentShader: `
+      uniform float uTime; uniform float uFade; varying vec2 vUv;
+      void main(){
+        vec2 p = vUv - 0.5;
+        float vert = exp(-pow(p.y * 9.0, 2.0));                 // 纵向极薄
+        float horiz = pow(max(0.0, 1.0 - abs(p.x) * 2.0), 2.6); // 横向长尾衰减
+        float core = exp(-pow(p.x * 7.0, 2.0)) * exp(-pow(p.y * 5.0, 2.0));
+        float flicker = 0.92 + 0.08 * sin(uTime * 2.3);         // 极轻微呼吸，避免死板
+        float I = (vert * horiz * 0.30 + core * 0.28) * uFade * flicker;
+        vec3 col = mix(vec3(1.0, 0.82, 0.55), vec3(0.62, 0.76, 1.0), smoothstep(0.12, 0.5, abs(p.x)));
+        gl_FragColor = vec4(col * I, I);
+      }`
+  })
+);
+streakMesh.renderOrder = 3;
+streakMesh.onBeforeRender = function(renderer, scene, camera){ camera.getWorldQuaternion(this.quaternion); };
+sunGroup.add(streakMesh);
+
+/* 中文注释：太阳风粒子——带电粒子自日冕向外径向流出（真实太阳风约 400 km/s）。
+   GPU 顶点着色器内按种子循环外流，圆形柔边点，近冕亮、远处淡出；
+   数量随画质档（Q.wind），低画质降采样保留核心辉光。 */
+const windUniforms = { uTime: coronaUniforms.uTime, uPixelRatio: { value: renderer.getPixelRatio() } };
+{
+  const N = Q.wind;
+  const dirs = new Float32Array(N * 3), seeds = new Float32Array(N);
+  const rng = makeRng(20261215);
+  for (let i = 0; i < N; i++){
+    // 中文注释：赤道面附近加密（慢速太阳风源于冕流带），极区稀疏
+    const u = rng() * 2 - 1, th = rng() * TAU;
+    const lat = Math.asin(THREE.MathUtils.clamp(u * 0.72, -1, 1));
+    dirs[i*3]   = Math.cos(lat) * Math.cos(th);
+    dirs[i*3+1] = Math.sin(lat);
+    dirs[i*3+2] = Math.cos(lat) * Math.sin(th);
+    seeds[i] = rng();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(dirs, 3)); // 中文注释：position 存方向，半径在着色器内算
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+  const wind = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: windUniforms, transparent:true,
+    blending: THREE.AdditiveBlending, depthWrite:false,
+    vertexShader: `
+      attribute float aSeed; uniform float uTime; uniform float uPixelRatio;
+      varying float vFade;
+      void main(){
+        float cycle = fract(aSeed + uTime * (0.028 + aSeed * 0.02));
+        float r = mix(1.06, 3.4, pow(cycle, 0.82)) * ${SUN_R.toFixed(2)}; // 中文注释：半径单位与 SUN_R 同步
+        vec3 pos = position * r;
+        vFade = smoothstep(0.0, 0.12, cycle) * (1.0 - smoothstep(0.55, 1.0, cycle));
+        vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+        gl_PointSize = (2.6 + aSeed * 3.4) * uPixelRatio * (140.0 / max(-mv.z, 1.0));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying float vFade;
+      void main(){
+        float d = length(gl_PointCoord - 0.5);
+        float a = smoothstep(0.5, 0.05, d) * vFade * 0.5;
+        gl_FragColor = vec4(vec3(1.0, 0.78, 0.45) * a, a);
+      }`
+  }));
+  wind.frustumCulled = false;
+  sunGroup.add(wind);
+}
+
+/* 中文注释：日珥弧——磁力线约束的等离子体环（Hα 粉橙），贴临边随机分布，
+   亮度缓慢脉动；近距离飞掠时是巨物感的关键尺度参照。 */
+const prominenceMats = [];
+{
+  const rng = makeRng(777);
+  for (let k = 0; k < 5; k++){
+    const th = rng() * TAU, ph = (rng() - 0.5) * 1.5;
+    const base = new THREE.Vector3(Math.cos(ph) * Math.cos(th), Math.sin(ph), Math.cos(ph) * Math.sin(th));
+    const tangent = new THREE.Vector3(-Math.sin(th), 0, Math.cos(th));
+    const hgt = SUN_R * (0.16 + rng() * 0.22), span = SUN_R * (0.3 + rng() * 0.35);
+    const pts = [];
+    for (let i = 0; i <= 24; i++){
+      const t = i / 24, ang = Math.PI * t;
+      pts.push(base.clone().multiplyScalar(SUN_R * 1.005)
+        .addScaledVector(tangent, Math.cos(ang) * span * 0.5)
+        .addScaledVector(base, Math.sin(ang) * hgt));
+    }
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xff7a4d, transparent:true, opacity: 0.55,
+      blending: THREE.AdditiveBlending, depthWrite:false });
+    mat.userData.phase = rng() * TAU;
+    prominenceMats.push(mat);
+    const tube = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, SUN_R * 0.011, 6, false), mat);
+    sunGroup.add(tube);
+  }
+}
+
+scene.add(sunGroup);

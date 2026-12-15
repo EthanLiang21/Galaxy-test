@@ -70,7 +70,7 @@ for (const b of BODIES){
     mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, Q.seg, Q.seg),
       new THREE.MeshPhongMaterial({
         map: planetBaseTex, emissive: new THREE.Color(0xffffff),
-        emissiveMap: planetBaseTex, emissiveIntensity: .075,
+        emissiveMap: planetBaseTex, emissiveIntensity: .05, // 中文注释：夜面更深，昼夜比约 16:1
         shininess: b.key === 'venus' ? 4 : 6, specular: new THREE.Color(0x111111),
       }));
     if (b.tex) loadTexInto(mesh.material, TEX_BASE + b.tex, {
