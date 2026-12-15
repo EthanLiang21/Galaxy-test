@@ -10,6 +10,8 @@ let modeFading = false;
 function setMode(m){
   if (m === mode || modeFading) return;
   modeFading = true;
+  // 中文注释：过渡开始即隐藏当前场景标签，避免跨尺度拉远时标签残留
+  (mode === 'solar' ? solarLabelObjs : galaxyLabelObjs).forEach(o => { o.element.style.display = 'none'; });
   const from = camera.position.clone(), tgt = controls.target.clone();
   const dir = from.clone().sub(tgt).normalize();
   const d0 = from.distanceTo(tgt);
@@ -226,7 +228,9 @@ function updateEclipseVisuals(){
 
 let galYears = 0;
 function updateGalaxy(dt){
-  galYears = simDays / GAL_YEAR_DAYS;
+  galYears = galDays / GAL_YEAR_DAYS;
+  if (bhUniforms) bhUniforms.uTime.value += dt;
+  if (bhGroup) bhGroup.userData.accUniforms.uTime.value += dt;
   const a = TAU * galYears;
   // 物理校正：太阳距银心约 2.6 万光年（银盘半径一半），平坦自转曲线 → 角速度恒定（线性推进）
   sunCarrier.position.set(Math.cos(a + SUN_GAL_TH0) * SUN_GAL_R, 0, Math.sin(a + SUN_GAL_TH0) * SUN_GAL_R);
@@ -237,13 +241,14 @@ function updateGalaxy(dt){
 
 function animate(){
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), .1);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, .1);
   if (!paused){
     if (mode === 'solar') simDays += speedDaysPerSec * dt;
-    else simDays += speedDaysPerSec * GAL_MULT * dt;   // 银河模式：时间倍率放大
+    else galDays += speedDaysPerSec * GAL_MULT * dt;   // 中文注释：银河纪元独立推进，不污染太阳系日期
   }
   if (mode === 'solar') updateSolar(dt); else updateGalaxy(dt);
-  if (flyMode) updateFly(dt);
+  if (flyMode) updateFly(Math.min(rawDt, .25)); // 中文注释：飞行用真实帧间隔，低帧率下速度不缩水
   if (followObj && !flyMode){
     followObj.getWorldPosition(tmpV);
     const delta = tmpV.clone().sub(prevTargetPos);
@@ -260,10 +265,28 @@ function animate(){
     sd.firstChild.textContent = fmtDate(J2000_MS + simDays * 86400000);
     sd.lastElementChild.textContent = '模拟日期';
   } else {
-    sd.firstChild.textContent = `银河年 ${(simDays / GAL_YEAR_DAYS).toFixed(3)}`;
+    sd.firstChild.textContent = `银河年 ${(galDays / GAL_YEAR_DAYS).toFixed(3)}`;
     sd.lastElementChild.textContent = '银河纪元（J2000 起）';
   }
   // 渲染（Bloom 的场景对象随模式切换）
+  // 中文注释：引力透镜——把人马座 A* 世界坐标投影到屏幕，计算阴影屏幕半径
+  if (lensPass){
+    if (mode === 'galaxy' && bhGroup){
+      const bp = new THREE.Vector3(); bhGroup.getWorldPosition(bp);
+      const dist = camera.position.distanceTo(bp);
+      const proj = bp.clone().project(camera);
+      const onScreen = proj.z < 1 && Math.abs(proj.x) < 1.25 && Math.abs(proj.y) < 1.25;
+      lensPass.enabled = onScreen && dist < 420;
+      if (lensPass.enabled){
+        lensPass.uniforms.uCenter.value.set(proj.x * 0.5 + 0.5, proj.y * 0.5 + 0.5);
+        lensPass.uniforms.uAspect.value = camera.aspect;
+        // 阴影世界半径约1.05单位 → 屏幕UV半径（纵向）
+        lensPass.uniforms.uRadius.value =
+          (1.05 / Math.max(dist, 2)) / Math.tan(camera.fov * DEG / 2) * 0.5;
+        lensPass.uniforms.uStrength.value = THREE.MathUtils.clamp(90 / Math.max(dist, 12), 0.25, 1.0);
+      }
+    } else lensPass.enabled = false;
+  }
   const activeScene = mode === 'solar' ? scene : galaxyScene;
   if (composer){ renderPass.scene = activeScene; composer.render(); }
   else renderer.render(activeScene, camera);
@@ -276,17 +299,25 @@ function animate(){
     $('tel-fps').textContent = fps.toFixed(0);
     const camD = camera.position.distanceTo(controls.target);
     // 中文注释：遥测读数格式化——距离/时间按当前尺度选单位，避免天文数字
+    // 中文注释：读数格式化——按量级选单位（年/万年/亿年/银河年），禁止天文数字裸奔
+    const fmtYears = yrs => {
+      const a = Math.abs(yrs);
+      if (a < 1000) return [yrs.toFixed(1), '年'];
+      if (a < 1e8) return [(yrs / 1e4).toFixed(2), '万年'];
+      return [(yrs / 1e8).toFixed(3), '亿年'];
+    };
     if (mode === 'galaxy'){
       $('tel-dist').textContent = (camD / 2).toFixed(1);           // 银盘半径100单位≈5万光年 → 1单位≈500光年
       document.querySelector('#telemetry .tel-cell .tel-u').textContent = 'kly';
-      $('tel-time').textContent = (simDays / GAL_YEAR_DAYS).toFixed(3);
+      const gy = galDays / GAL_YEAR_DAYS;
+      $('tel-time').textContent = gy.toFixed(3);
       document.querySelectorAll('#telemetry .tel-u')[2].textContent = '银河年';
     } else {
       $('tel-dist').textContent = (camD / bodyR(1)).toFixed(1);
       document.querySelector('#telemetry .tel-cell .tel-u').textContent = 'R⊕';
-      const yrs = simDays / 365.25;
-      $('tel-time').textContent = Math.abs(yrs) < 100 ? yrs.toFixed(2) : Math.round(yrs).toLocaleString('zh-CN');
-      document.querySelectorAll('#telemetry .tel-u')[2].textContent = '年';
+      const [tv, tu] = fmtYears(simDays / 365.25);
+      $('tel-time').textContent = tv;
+      document.querySelectorAll('#telemetry .tel-u')[2].textContent = tu;
     }
     telFrames = 0; telAcc = 0;
   }
@@ -300,6 +331,7 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   labelRenderer.setSize(innerWidth, innerHeight);
   if (composer) composer.setSize(innerWidth, innerHeight);
+  updateGalPointScale();
 });
 
 /* ---------------- 启动（无加载屏，直接进入场景） ---------------- */

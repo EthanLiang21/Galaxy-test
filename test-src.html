@@ -3,6 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<!-- 中文注释：禁止缓存入口页，保证每次打开都是最新 test 版（构建产物本身带哈希） -->
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<script>
+/* 中文注释：版本自检——URL 无当前构建号时自动补上，绕开旧缓存页；发版时改 BUILD 值 */
+(function(){var BUILD='20261215-galaxy3';try{var u=new URL(location.href);
+if(u.searchParams.get('v')!==BUILD){u.searchParams.set('v',BUILD);location.replace(u.toString());}}catch(e){}})();
+</script>
 <title>太阳系 3D 交互模拟 · 真实贴图与物理太阳 · 科研观测站（测试版）</title>
 <!-- 中文注释：测试版入口（Vite 构建产物同名 test.html）；原版 index.html 保留不动。 -->
 </head>
@@ -15,7 +24,7 @@
 
 <!-- 【顶栏】通栏停靠：标题 | 银河模式 | 说明 | 模拟日期 | 画质 -->
 <header id="topbar" class="glass">
-  <h1>太阳系 · 3D 交互模拟<span class="ver">beta0.5</span></h1>
+  <h1>太阳系 · 3D 交互模拟<span class="ver">beta0.5 · test 20261215-galaxy3</span></h1>
   <span class="chip">SOLAR OBSERVATORY · 真实周期</span>
   <div class="tb-spacer"></div>
   <button id="mode-btn">🌌 银河模式</button>
@@ -29,7 +38,7 @@
 </header>
 
 <!-- 【操作提示】几秒后自动消失 -->
-<div id="hint">拖拽旋转 · 滚轮缩放 · 点击天体查看详情 · V 键自由飞行（WASD）</div>
+<div id="hint">拖拽旋转 · 滚轮缩放 · 点击天体查看详情 · V 键 Minecraft 式自由视角</div>
 
 <!-- 【日食/月食横幅】自动显示 -->
 <div id="eclipse-banner"></div>
@@ -109,11 +118,18 @@
 <!-- 【比例与素材说明】点顶栏 ⓘ 显示/隐藏 -->
 <div id="foot-note" class="glass">
   <span class="microlabel">Scale & Credits · 比例与来源</span>
-  <b>比例基准（分类压缩，物理自洽）</b>：距离类（行星轨道、月球、卫星）共用 f<sub>d</sub>(x)=0.4·x<sup>0.55</sup>，半径类（天体大小）用 f<sub>b</sub>(x)=0.4·x<sup>0.78</sup>（x 均以地球半径 R<sub>⊕</sub> 为单位）。同类内部的显示比 = 真实比<sup>指数</sup>，包含关系严格保真：月球轨道始终在金星与地球之间、GEO 在月球内、太阳大于所有行星——彻底消除旧版「地月轨道穿越金星火星」的错误。半径用更弱压缩(0.78)让太阳更像恒星：太阳/木星的<b>函数显示比为 6.0</b>；太阳再单独 ×1.7 艺术放大后，<b>画面实际比约 10.2</b>，与真实比 10 接近（放大只作用于太阳，不改变行星间比例）。真实值：太阳 109.2 R<sub>⊕</sub>（同函数显示 15.6，再 ×1.7 艺术放大至 26.5 以凸显恒星体量——行星间相对比例与包含关系不受影响）、木星 10.97 R<sub>⊕</sub>（显示 2.59）、地球 0.4、月球轨道 60.3 R<sub>⊕</sub>（显示 3.81）、GEO 6.6 R<sub>⊕</sub>（显示 1.13）、地球轨道 23,481 R<sub>⊕</sub>（显示 101.4）、海王星 705,900 R<sub>⊕</sub>（显示 659）。若完全线性，太阳将达 43.7 单位、海王星轨道 9,400 单位而无法同屏。日月地公转/自转周期与轨道根数（偏心率/倾角/升交点/近日点）均为真实；日食/月食阴影经视觉放大；行星夜面加极弱环境反射（昼夜亮度比约 12:1）。<br><b>太阳物理</b>：光球 5778K 黄白色 + 临边昏暗 I(μ)=1−0.47(1−μ)−0.23(1−μ)² + Worley 对流胞元米粒 + 黑子；色球 Hα 656nm 薄层 + 针状体；日冕白光 K 冕（电子 Thomson 散射）+ 赤道 streamer / 极羽 / 冕洞，径向亮度按 Baumbach 幂律 r<sup>−6</sup>→r<sup>−2.5</sup>；真实日冕面亮度约光球百万分之一，此处为深空可读性压缩至约 5%，属视觉增强。<br>奥尔特云示意半径 460–640（真实 2,000–100,000 AU）。银河模式：太阳距银心约 2.6 万光年、约 230 km/s、周期约 2.3 亿年，尺寸示意。贴图来自 NASA/JPL，银河背景 © ESO/S. Brunier（eso0932a，CC BY 4.0），离线回退程序化。彗星/冥王星/谷神星轨道根数近似。
+  <b>比例基准（分类压缩，物理自洽）</b>：距离类（行星轨道、月球、卫星）共用 f<sub>d</sub>(x)=0.4·x<sup>0.55</sup>，半径类（天体大小）用 f<sub>b</sub>(x)=0.4·x<sup>0.78</sup>（x 均以地球半径 R<sub>⊕</sub> 为单位）。同类内部的显示比 = 真实比<sup>指数</sup>，包含关系严格保真：月球轨道始终在金星与地球之间、GEO 在月球内、太阳大于所有行星——彻底消除旧版「地月轨道穿越金星火星」的错误。半径用更弱压缩(0.78)让太阳更像恒星：太阳/木星的<b>函数显示比为 6.0</b>；太阳再单独 ×1.7 艺术放大后，<b>画面实际比约 10.2</b>，与真实比 10 接近（放大只作用于太阳，不改变行星间比例）。真实值：太阳 109.2 R<sub>⊕</sub>（同函数显示 15.6，再 ×1.7 艺术放大至 26.5 以凸显恒星体量——行星间相对比例与包含关系不受影响）、木星 10.97 R<sub>⊕</sub>（显示 2.59）、地球 0.4、月球轨道 60.3 R<sub>⊕</sub>（显示 3.81）、GEO 6.6 R<sub>⊕</sub>（显示 1.13）、地球轨道 23,481 R<sub>⊕</sub>（显示 101.4）、海王星 705,900 R<sub>⊕</sub>（显示 659）。若完全线性，太阳将达 43.7 单位、海王星轨道 9,400 单位而无法同屏。日月地公转/自转周期与轨道根数（偏心率/倾角/升交点/近日点）均为真实；日食/月食阴影经视觉放大；行星夜面加极弱环境反射（昼夜亮度比约 12:1）。<br><b>太阳物理</b>：光球 5778K 黄白色 + 临边昏暗 I(μ)=1−0.47(1−μ)−0.23(1−μ)² + Worley 对流胞元米粒 + 黑子；色球 Hα 656nm 薄层 + 针状体；日冕白光 K 冕（电子 Thomson 散射）+ 赤道 streamer / 极羽 / 冕洞，径向亮度按 Baumbach 幂律 r<sup>−6</sup>→r<sup>−2.5</sup>；真实日冕面亮度约光球百万分之一，此处为深空可读性压缩至约 5%，属视觉增强。<br>奥尔特云示意半径 460–640（真实 2,000–100,000 AU）。银河模式：银盘直径约 10 万光年，太阳距银心约 2.6 万光年、约 230 km/s、周期约 2.3 亿年；太阳系直径约 2 光年，与银河直径比约 1:50000，全景中真实比例不可见，只以光点标记太阳；银心人马座 A* 阴影/光子环经艺术放大，透镜为屏幕空间近似。贴图来自 NASA/JPL，银河背景 © ESO/S. Brunier（eso0932a，CC BY 4.0），离线回退程序化。彗星/冥王星/谷神星轨道根数近似。
 </div>
 
 <!-- 【自由飞行提示】 -->
-<div id="fly-hint">自由飞行 · W/A/S/D 平移 · SPACE 上升 · C 下降 · SHIFT 加速 · 拖拽转向 · 滚轮调速 · V/ESC 退出</div>
+<div id="fly-hint">自由视角 · WASD 移动 · 空格上升 · Shift 下降 · 拖拽/点击锁定环视 · 滚轮调速 · V 退出</div>
+<!-- 【自由视角常驻按钮】两种模式均可进入（银河模式下左侧视角栏隐藏，故独立放置） -->
+<button id="fly-fab" class="glass">🎮 自由视角</button>
+<!-- 【移动端升降按钮】自由视角 + 触摸设备时显示 -->
+<div id="fly-lift">
+  <button id="fly-up" aria-label="上升">▲</button>
+  <button id="fly-down" aria-label="下降">▼</button>
+</div>
 <div id="toast"></div>
 <!-- 【移动端摇杆】自由飞行模式下显示 -->
 <div id="joy"><div id="joy-thumb"></div></div>

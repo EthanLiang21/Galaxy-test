@@ -9,6 +9,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import './styles/main.css';
 
 import core from './legacy/core.ts?raw';
@@ -21,7 +22,7 @@ import enhance from './legacy/enhance.ts?raw';
 
 // 中文注释：模块命名空间不可扩展，复制一份并挂 addons，兼容遗留代码的解构写法
 (window as unknown as { THREE: unknown }).THREE = {
-  ...THREE, OrbitControls, CSS2DRenderer, CSS2DObject, EffectComposer, RenderPass, UnrealBloomPass, OutputPass,
+  ...THREE, OrbitControls, CSS2DRenderer, CSS2DObject, EffectComposer, RenderPass, UnrealBloomPass, OutputPass, ShaderPass,
 };
 
 const code = [core, sun, planets, galaxy, postUi, modeLoop, enhance].join('\n;\n');

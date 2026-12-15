@@ -2,17 +2,54 @@
 /* 中文注释：由旧单文件拆分的遗留模块（共享全局作用域，勿单独改名导出）。 */
 
 /* ---------------- 后期：Bloom ---------------- */
-let composer = null, renderPass = null;
+let composer = null, renderPass = null, lensPass = null;
 if (Q.bloom){
   composer = new EffectComposer(renderer);
   renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), Q.bloom.strength, Q.bloom.radius, Q.bloom.threshold));
+  // 中文注释：引力透镜后期（仅银河模式启用）——屏幕空间弯曲银心周围星光，
+  // 独立实现的艺术化近似：偏折角随距黑洞投影中心距离衰减，阴影区压黑。
+  lensPass = new THREE.ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null },
+      uCenter: { value: new THREE.Vector2(0.5, 0.5) },
+      uRadius: { value: 0.0 },   // 黑洞阴影的屏幕半径（UV 单位，含宽高比校正）
+      uAspect: { value: innerWidth / innerHeight },
+      uStrength: { value: 1.0 },
+    },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform sampler2D tDiffuse;
+      uniform vec2 uCenter; uniform float uRadius, uAspect, uStrength;
+      varying vec2 vUv;
+      void main(){
+        vec2 d = vUv - uCenter; d.x *= uAspect;
+        float r = length(d);
+        float rs = max(uRadius, 0.0001);
+        // 偏折：近处强、远处按 1/r 衰减（弱场近似的艺术化版本）
+        float defl = uStrength * rs * rs / max(r, rs * 0.72);
+        vec2 dir = r > 0.0001 ? d / r : vec2(0.0);
+        vec2 suv = vUv - vec2(dir.x / uAspect, dir.y) * defl;
+        vec3 col = texture2D(tDiffuse, suv).rgb;
+        // 事件视界阴影：半径内压黑，边缘留光子环亮边
+        float shadow = smoothstep(rs * 0.86, rs * 1.04, r);
+        col *= mix(0.0, 1.0, shadow);
+        float ring = exp(-pow((r - rs * 1.14) / (rs * 0.16), 2.0));
+        col += vec3(1.0, 0.76, 0.48) * ring * 0.85 * uStrength;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  });
+  lensPass.enabled = false;
+  composer.addPass(lensPass);
   composer.addPass(new OutputPass());
 }
 
+
 /* ---------------- 状态与 UI ---------------- */
 let simDays = saved.simDays ?? (START_MS - J2000_MS) / 86400000;
+let galDays = 0; // 中文注释：银河纪元独立计时，绝不污染太阳系日期
 let speedDaysPerSec = .2;
 let paused = !!saved.paused;
 let followObj = null;
@@ -22,7 +59,7 @@ if (innerWidth <= 760) document.body.classList.add('compact-labels');
 addEventListener('resize', () => document.body.classList.toggle('compact-labels', innerWidth <= 760));
 let flyMode = false;
 const camStateSolar = { pos: new THREE.Vector3(280, 400, 640), tgt: new THREE.Vector3() };
-const camStateGalaxy = { pos: new THREE.Vector3(0, 128, 178), tgt: new THREE.Vector3() };
+const camStateGalaxy = { pos: new THREE.Vector3(38, 138, 196), tgt: new THREE.Vector3() }; // 中文注释：银河全景机位（斜俯瞰，盘面完整入画）
 
 const $ = id => document.getElementById(id);
 const infoPanel = $('info-panel');
@@ -145,9 +182,10 @@ function selectBody(ref){
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 let downXY = null;
 renderer.domElement.addEventListener('pointerdown', e => { downXY = [e.clientX, e.clientY]; flyLookStart(e); });
+renderer.domElement.addEventListener('pointercancel', e => flyLookEnd(e));
 renderer.domElement.addEventListener('pointermove', flyLookMove);
 renderer.domElement.addEventListener('pointerup', e => {
-  flyLookEnd();
+  flyLookEnd(e);
   if (!downXY) return;
   const moved = Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]);
   downXY = null;
@@ -223,58 +261,116 @@ function eclipseDemo(){
 }
 $('eclipse-btn').addEventListener('click', eclipseDemo);
 
-/* ---------------- 自由飞行（WASD + 移动端摇杆） ---------------- */
+/* ================================================================
+ * 中文注释：Minecraft 式自由视角（创造模式飞行）
+ * PC：WASD 平移 · 空格上升 · Shift 下降 · Q/E 亦可升降 ·
+ *     鼠标拖拽环视，点击画布可指针锁定（移动鼠标环视，ESC 释放）·
+ *     滚轮调飞行速度 · Ctrl 疾跑。带惯性平滑与防穿模。
+ * 移动端：左下虚拟摇杆移动 · 单指拖拽环视 · 双指捏合前进/后退 ·
+ *     右侧升/降按钮。两种模式（太阳系/银河）均可进入，速度按尺度适配。
+ * 与轨道观察/聚焦模式共存：V 键或右下「自由视角」按钮切换。
+ * ================================================================ */
 const keys = new Set();
-let baseSpeed = 10;
-let yaw = 0, pitch = 0, flyLook = null;
+let baseSpeed = 16, flyVel = new THREE.Vector3();
+let yaw = 0, pitch = 0;
 const joystick = { active:false, x:0, y:0 };
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+let joyLift = 0; // 移动端升降按钮：+1 上升 / -1 下降
 
-function toggleFly(){
-  flyMode = !flyMode;
+function syncFlyUI(){
   $('fly-btn').classList.toggle('active', flyMode);
   $('fly-btn').textContent = flyMode ? '🎮 退出飞行（V）' : '🎮 自由飞行（V）';
+  const fab = $('fly-fab');
+  fab.classList.toggle('active', flyMode);
+  fab.textContent = flyMode ? '🎮 退出自由视角' : '🎮 自由视角';
   $('fly-hint').classList.toggle('on', flyMode);
+  $('fly-hint').textContent = isTouch
+    ? '自由视角 · 左摇杆移动 · 单指拖拽环视 · 双指捏合进退 · 右侧按钮升降'
+    : '自由视角 · WASD 移动 · 空格上升 · Shift 下降 · 拖拽/点击锁定环视 · 滚轮调速 · Ctrl 疾跑 · V 退出';
   $('joy').classList.toggle('on', flyMode && isTouch);
+  $('fly-lift').classList.toggle('on', flyMode && isTouch);
+}
+function toggleFly(){
+  flyMode = !flyMode;
   if (flyMode){
     controls.enabled = false;
     followObj = null;
+    flyVel.set(0, 0, 0);
+    baseSpeed = mode === 'galaxy' ? 26 : 16;
     const d = new THREE.Vector3();
     camera.getWorldDirection(d);
     pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
     yaw = Math.atan2(-d.x, -d.z);
-    showToast('自由飞行已解锁 · WASD 移动 · 拖拽转向' + (isTouch ? ' · 左下摇杆移动' : ''));
+    showToast(isTouch ? '自由视角 · 摇杆移动 · 单指环视 · 双指进退'
+                      : '自由视角 · WASD 移动 · 空格/Shift 升降 · 点击画布锁定鼠标');
   } else {
+    if (document.pointerLockElement) document.exitPointerLock();
     controls.enabled = true;
     const d = new THREE.Vector3();
     camera.getWorldDirection(d);
-    controls.target.copy(camera.position).addScaledVector(d, 60);
+    const dist = mode === 'galaxy' ? 120 : 60;
+    controls.target.copy(camera.position).addScaledVector(d, dist);
+    prevTargetPos.copy(controls.target);
   }
+  syncFlyUI();
 }
 $('fly-btn').addEventListener('click', toggleFly);
+$('fly-fab').addEventListener('click', toggleFly);
 
-// 拖拽转向（桌面鼠标 + 移动端右半屏触摸）
-function flyLookStart(e){ if (flyMode) flyLook = { x: e.clientX, y: e.clientY }; }
-function flyLookMove(e){
-  if (!flyMode || !flyLook) return;
-  const dx = e.clientX - flyLook.x, dy = e.clientY - flyLook.y;
-  flyLook = { x: e.clientX, y: e.clientY };
-  yaw -= dx * .0032;
-  pitch = THREE.MathUtils.clamp(pitch - dy * .0032, -Math.PI / 2 + .01, Math.PI / 2 - .01);
+// 环视：指针锁定（桌面）+ 拖拽（通用）+ 双指捏合进退（移动端）
+const lookPointers = new Map();
+let pinchDist = 0, pinchMove = 0;
+function flyLookStart(e){
+  if (!flyMode) return;
+  lookPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (lookPointers.size === 2){
+    const [a, b] = [...lookPointers.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+  }
 }
-function flyLookEnd(){ flyLook = null; }
+function flyLookMove(e){
+  if (!flyMode) return;
+  if (document.pointerLockElement === renderer.domElement){
+    yaw -= e.movementX * .0022;
+    pitch = THREE.MathUtils.clamp(pitch - e.movementY * .0022, -Math.PI / 2 + .01, Math.PI / 2 - .01);
+    return;
+  }
+  const prev = lookPointers.get(e.pointerId);
+  if (!prev) return;
+  const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  lookPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (lookPointers.size === 2){
+    const [a, b] = [...lookPointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    pinchMove = THREE.MathUtils.clamp((d - pinchDist) * .06, -1, 1);
+    pinchDist = d;
+    return;
+  }
+  yaw -= dx * .0034;
+  pitch = THREE.MathUtils.clamp(pitch - dy * .0034, -Math.PI / 2 + .01, Math.PI / 2 - .01);
+}
+function flyLookEnd(e){
+  if (e && e.pointerId !== undefined) lookPointers.delete(e.pointerId);
+  else lookPointers.clear();
+  if (lookPointers.size < 2) pinchMove = 0;
+}
+// 桌面：自由视角下点击画布进入指针锁定（Minecraft 式环视）
+renderer.domElement.addEventListener('click', () => {
+  if (flyMode && !isTouch && document.pointerLockElement !== renderer.domElement)
+    renderer.domElement.requestPointerLock?.();
+});
 renderer.domElement.addEventListener('wheel', e => {
   if (!flyMode) return;
   e.preventDefault();
-  baseSpeed = THREE.MathUtils.clamp(baseSpeed * Math.pow(1.15, -Math.sign(e.deltaY)), .5, 400);
+  baseSpeed = THREE.MathUtils.clamp(baseSpeed * Math.pow(1.18, -Math.sign(e.deltaY)), .6, 600);
   showToast(`飞行速度：${baseSpeed.toFixed(1)} 单位/秒`);
 }, { passive:false });
 
-// 摇杆
+// 摇杆（移动端）
 {
   const joy = $('joy'), thumb = $('joy-thumb');
   let joyId = null;
-  const setThumb = (dx, dy) => { thumb.style.left = (34 + dx) + 'px'; thumb.style.top = (34 + dy) + 'px'; };
+  const setThumb = (dx, dy) => { thumb.style.left = (33 + dx) + 'px'; thumb.style.top = (33 + dy) + 'px'; };
   joy.addEventListener('touchstart', e => {
     e.preventDefault();
     joyId = e.changedTouches[0].identifier;
@@ -302,24 +398,58 @@ renderer.domElement.addEventListener('wheel', e => {
   };
   joy.addEventListener('touchend', joyEnd);
   joy.addEventListener('touchcancel', joyEnd);
+  // 升/降按钮（按住生效）
+  const bindLift = (id, v) => {
+    const el = $(id);
+    const on = e => { e.preventDefault(); joyLift = v; el.classList.add('active'); };
+    const off = e => { e.preventDefault(); if (joyLift === v) joyLift = 0; el.classList.remove('active'); };
+    el.addEventListener('touchstart', on, { passive:false });
+    el.addEventListener('touchend', off, { passive:false });
+    el.addEventListener('touchcancel', off, { passive:false });
+    el.addEventListener('mousedown', on);
+    el.addEventListener('mouseup', off);
+    el.addEventListener('mouseleave', off);
+  };
+  bindLift('fly-up', 1);
+  bindLift('fly-down', -1);
 }
 
+const _flyDir = new THREE.Vector3(), _flyRight = new THREE.Vector3(), _flyWish = new THREE.Vector3();
 function updateFly(dt){
-  const dir = new THREE.Vector3();
-  camera.getWorldDirection(dir);
-  const right = new THREE.Vector3().crossVectors(dir, UP).normalize();
-  let move = new THREE.Vector3();
-  if (keys.has('KeyW') || joystick.y < -.1) move.addScaledVector(dir, keys.has('KeyW') ? 1 : -joystick.y);
-  if (keys.has('KeyS') || joystick.y > .1) move.addScaledVector(dir, keys.has('KeyS') ? -1 : -joystick.y);
-  if (keys.has('KeyA') || joystick.x < -.1) move.addScaledVector(right, keys.has('KeyA') ? -1 : -joystick.x);
-  if (keys.has('KeyD') || joystick.x > .1) move.addScaledVector(right, keys.has('KeyD') ? 1 : joystick.x);
-  if (keys.has('Space')) move.y += 1;
-  if (keys.has('KeyC')) move.y -= 1;
-  if (move.lengthSq() > 0){
-    const spd = baseSpeed * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3 : 1) * dt;
-    camera.position.addScaledVector(move.normalize(), spd);
-  }
   camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+  camera.getWorldDirection(_flyDir);
+  _flyRight.crossVectors(_flyDir, UP).normalize();
+  _flyWish.set(0, 0, 0);
+  const fwd = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) - joystick.y + pinchMove;
+  const strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + joystick.x;
+  const lift = (keys.has('Space') || keys.has('KeyE') ? 1 : 0)
+             - (keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyQ') ? 1 : 0)
+             + joyLift;
+  _flyWish.addScaledVector(_flyDir, THREE.MathUtils.clamp(fwd, -1.4, 1.4));
+  _flyWish.addScaledVector(_flyRight, THREE.MathUtils.clamp(strafe, -1.4, 1.4));
+  _flyWish.y += THREE.MathUtils.clamp(lift, -1.4, 1.4);
+  const sprint = (keys.has('ControlLeft') || keys.has('ControlRight')) ? 3.2 : 1;
+  if (_flyWish.lengthSq() > 0) _flyWish.normalize().multiplyScalar(baseSpeed * sprint);
+  // 惯性平滑：速度指数趋近目标速度（Minecraft 创造飞行手感）
+  flyVel.lerp(_flyWish, 1 - Math.exp(-dt * 7));
+  camera.position.addScaledVector(flyVel, dt);
+  pinchMove *= Math.exp(-dt * 6);
+  // 防穿模：太阳/行星/银心黑洞最小距离推出
+  const pushOut = (center, minR) => {
+    const d = camera.position.distanceTo(center);
+    if (d < minR && d > 0.0001)
+      camera.position.copy(center).addScaledVector(
+        camera.position.clone().sub(center).normalize(), minR);
+  };
+  if (mode === 'solar'){
+    pushOut(new THREE.Vector3(0, 0, 0), SUN_R * 1.25);
+    for (const p of planets){
+      const wp = new THREE.Vector3(); p.sys.getWorldPosition(wp);
+      pushOut(wp, Math.max(p.radius * 1.6, 1.2));
+    }
+  } else {
+    pushOut(new THREE.Vector3(0, 0, 0), 3.4); // 人马座 A* 阴影外
+  }
 }
 
 function showToast(msg){

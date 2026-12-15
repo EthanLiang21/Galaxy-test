@@ -581,7 +581,7 @@ const oortGroup = new THREE.Group();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   oortGroup.add(new THREE.Points(g, new THREE.PointsMaterial({
-    size: 1.6, vertexColors:true, sizeAttenuation:false, transparent:true, opacity:.5, depthWrite:false })));
+    size: 2.2, map: roundStarTex, vertexColors:true, sizeAttenuation:false, transparent:true, opacity:.5, depthWrite:false, blending: THREE.AdditiveBlending })));
   scene.add(oortGroup);
 }
 
@@ -615,7 +615,7 @@ function buildSky(targetScene, dimFactor){
   return mat;
 }
 skyMat = buildSky(scene, 0.20);       // 太阳系：深空暗背景
-galSkyMat = buildSky(galaxyScene, 1.0); // 银河模式：原始亮度
+galSkyMat = buildSky(galaxyScene, 0.13); // 中文注释：银河模式背景压暗，突出银盘本体（全景不在银河内部）
 
 function buildStars(targetScene, N, size){
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
@@ -632,7 +632,7 @@ function buildStars(targetScene, N, size){
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  targetScene.add(new THREE.Points(g, new THREE.PointsMaterial({ size, vertexColors:true, sizeAttenuation:false, transparent:true, opacity:.85 })));
+  targetScene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: size * 1.7, map: roundStarTex, vertexColors:true, sizeAttenuation:false, transparent:true, opacity:.85, depthWrite:false, blending: THREE.AdditiveBlending })));
 }
 buildStars(scene, Math.round(Q.stars * .7), 1.8);
 buildStars(galaxyScene, Math.round(Q.stars * .7), 1.8);

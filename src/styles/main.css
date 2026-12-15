@@ -375,3 +375,27 @@ body.compact-labels .p-label.sel{display:block!important}
   transition:opacity 1s;text-shadow:0 0 8px rgba(0,0,0,.9);text-align:center;font-family:var(--mono);
 }
 #modefade{position:fixed;inset:0;background:#010204;z-index:40;pointer-events:none;opacity:0;transition:opacity .5s ease}
+
+/* ---------- 自由视角常驻按钮 + 移动端升降 ---------- */
+#fly-fab{
+  position:fixed;right:12px;bottom:76px;z-index:15;
+  padding:10px 16px;border-radius:999px;cursor:pointer;
+  font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--accent);
+  border:1px solid rgba(124,196,255,.35);
+}
+#fly-fab.active{color:var(--warm);border-color:rgba(233,173,106,.55);background:var(--warm-soft)}
+#fly-lift{
+  position:fixed;right:18px;bottom:calc(var(--tab-h) + 84px);z-index:15;
+  display:none;flex-direction:column;gap:10px;
+}
+#fly-lift.on{display:flex}
+#fly-lift button{
+  width:54px;height:54px;border-radius:50%;cursor:pointer;
+  border:1px solid var(--line-strong);background:rgba(4,6,9,.5);color:var(--accent);
+  font-size:17px;touch-action:none;
+}
+#fly-lift button.active{background:var(--accent-soft);border-color:rgba(124,196,255,.6)}
+@media (max-width:760px){
+  #fly-fab{bottom:calc(var(--tab-h) + 12px);right:12px;padding:9px 13px}
+  #telemetry{bottom:calc(var(--tab-h) + 64px)}
+}
