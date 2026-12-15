@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>太阳系 3D 交互模拟 · 真实贴图与物理太阳 · 科研观测站（测试版）</title>
+<!-- 中文注释：测试版入口（Vite 构建产物同名 test.html）；原版 index.html 保留不动。 -->
+</head>
+<body>
+
+
+<div id="stage"></div>
+<div id="modefade"></div>
+<div id="labels-root"></div>
+
+<!-- 【顶栏】通栏停靠：标题 | 银河模式 | 说明 | 模拟日期 | 画质 -->
+<header id="topbar" class="glass">
+  <h1>太阳系 · 3D 交互模拟<span class="ver">beta0.5</span></h1>
+  <span class="chip">SOLAR OBSERVATORY · 真实周期</span>
+  <div class="tb-spacer"></div>
+  <button id="mode-btn">🌌 银河模式</button>
+  <button id="info-toggle" title="比例与素材说明">ⓘ</button>
+  <div id="sim-date">—<small>模拟日期</small></div>
+  <select id="quality" title="画质档位">
+    <option value="low">流畅</option>
+    <option value="mid" selected>高清</option>
+    <option value="ultra">极致</option>
+  </select>
+</header>
+
+<!-- 【操作提示】几秒后自动消失 -->
+<div id="hint">拖拽旋转 · 滚轮缩放 · 点击天体查看详情 · V 键自由飞行（WASD）</div>
+
+<!-- 【日食/月食横幅】自动显示 -->
+<div id="eclipse-banner"></div>
+
+<!-- 【左下角观测 HUD】相机距离 / FPS / 模拟时间；数值实时更新，样式为科研观测站细线框 -->
+<div id="telemetry">
+  <div class="tel-title"><span class="tel-dot"></span>OBSERVATORY TELEMETRY <span class="tel-id">SYS-01</span></div>
+  <div class="tel-grid">
+    <div class="tel-cell"><span class="tel-k">CAM DIST</span><span class="tel-v" id="tel-dist">—</span><span class="tel-u">R⊕</span></div>
+    <div class="tel-cell"><span class="tel-k">FPS</span><span class="tel-v" id="tel-fps">—</span><span class="tel-u">FR/S</span></div>
+    <div class="tel-cell"><span class="tel-k">SIM TIME</span><span class="tel-v" id="tel-time">—</span><span class="tel-u">D+</span></div>
+  </div>
+</div>
+
+<!-- 【视角按钮区】文字可修改；行星视角点击展开 -->
+<nav id="view-dock" class="glass">
+  <div class="dock-label">Viewpoints · 视角</div>
+  <button class="vbtn" data-view="panorama">🌐 全景斜视 <span class="en">PANO</span></button>
+  <button class="vbtn" data-view="top">🌐 正上方俯瞰 <span class="en">TOP</span></button>
+  <button class="vbtn" data-view="ecliptic">🌐 黄道面平视 <span class="en">ECLIPTIC</span></button>
+  <button class="vbtn" data-view="sun">☀ 太阳特写 <span class="en">SOL</span></button>
+  <button class="vbtn" data-view="earth">🌍 地月与卫星 <span class="en">TERRA</span></button>
+  <button class="vbtn" data-view="sats">🛰 卫星特写 <span class="en">SAT</span></button>
+  <button class="vbtn" data-view="saturn">🪐 土星环特写 <span class="en">SATURN</span></button>
+  <button class="vbtn" data-view="edge">🌐 系外与奥尔特云 <span class="en">DEEP</span></button>
+  <button class="vbtn" id="planet-fold">🪐 行星视角 ▸ <span class="en">PLANETS</span></button>
+  <div id="planet-list">
+    <button class="vbtn pv" data-view="p_mercury">水星</button>
+    <button class="vbtn pv" data-view="p_venus">金星</button>
+    <button class="vbtn pv" data-view="p_earth">地球</button>
+    <button class="vbtn pv" data-view="p_mars">火星</button>
+    <button class="vbtn pv" data-view="p_jupiter">木星</button>
+    <button class="vbtn pv" data-view="p_saturn">土星</button>
+    <button class="vbtn pv" data-view="p_uranus">天王星</button>
+    <button class="vbtn pv" data-view="p_neptune">海王星</button>
+    <button class="vbtn pv" data-view="p_pluto">冥王星</button>
+  </div>
+  <button class="vbtn" id="fly-btn">🎮 自由飞行 <span class="en">FLY · V</span></button>
+  <button class="vbtn" id="eclipse-btn">🌑 日食演示 <span class="en">ECLIPSE</span></button>
+</nav>
+
+<!-- 【右侧当前参数面板】科研观测站式细线框 + 科学参数标注 -->
+<aside id="info-panel" class="glass hidden">
+  <div class="panel-head"><span>TELEMETRY / 当前目标参数</span><span class="ph-id">OBJ·DATA</span></div>
+  <button id="info-close" title="关闭">✕</button>
+  <div id="info-tag">—</div>
+  <div id="info-name">—</div>
+  <div id="info-data"></div>
+  <div id="info-desc"></div>
+</aside>
+
+<!-- 【控制栏】通栏停靠于底部：播放 / 时间流速 / 快捷档 / 显示开关 -->
+<footer id="control-bar" class="glass">
+  <button id="play-btn" title="暂停 / 播放（P）">⏸</button>
+  <div class="ctrl-group">
+    <label>时间流速 · <span id="speed-val">0.20 天/秒</span></label>
+    <input type="range" id="speed" min="0" max="100" value="17">
+  </div>
+  <div class="chips">
+    <button class="chipbtn" data-spd="0.0000115741">实时</button>
+    <button class="chipbtn" data-spd="0.0006944">1分/秒</button>
+    <button class="chipbtn" data-spd="0.0417">1时/秒</button>
+    <button class="chipbtn" data-spd="1">1天/秒</button>
+    <button class="chipbtn" data-spd="30">1月/秒</button>
+    <button class="chipbtn" data-spd="365">1年/秒</button>
+  </div>
+  <div class="toggles">
+    <label class="tg"><input type="checkbox" id="tg-orbits" checked><span class="box">✓</span>轨道线</label>
+    <label class="tg"><input type="checkbox" id="tg-labels" checked><span class="box">✓</span>标签</label>
+    <label class="tg"><input type="checkbox" id="tg-belt" checked><span class="box">✓</span>小行星带</label>
+    <label class="tg"><input type="checkbox" id="tg-sats" checked><span class="box">✓</span>卫星系统</label>
+    <label class="tg"><input type="checkbox" id="tg-oort" checked><span class="box">✓</span>奥尔特云</label>
+    <label class="tg"><input type="checkbox" id="tg-slow"><span class="box">✓</span>放慢自转</label>
+  </div>
+</footer>
+
+<!-- 【比例与素材说明】点顶栏 ⓘ 显示/隐藏 -->
+<div id="foot-note" class="glass">
+  <span class="microlabel">Scale & Credits · 比例与来源</span>
+  <b>比例基准（分类压缩，物理自洽）</b>：距离类（行星轨道、月球、卫星）共用 f<sub>d</sub>(x)=0.4·x<sup>0.55</sup>，半径类（天体大小）用 f<sub>b</sub>(x)=0.4·x<sup>0.78</sup>（x 均以地球半径 R<sub>⊕</sub> 为单位）。同类内部的显示比 = 真实比<sup>指数</sup>，包含关系严格保真：月球轨道始终在金星与地球之间、GEO 在月球内、太阳大于所有行星——彻底消除旧版「地月轨道穿越金星火星」的错误。半径用更弱压缩(0.78)让太阳更像恒星：太阳/木星的<b>函数显示比为 6.0</b>；太阳再单独 ×1.7 艺术放大后，<b>画面实际比约 10.2</b>，与真实比 10 接近（放大只作用于太阳，不改变行星间比例）。真实值：太阳 109.2 R<sub>⊕</sub>（同函数显示 15.6，再 ×1.7 艺术放大至 26.5 以凸显恒星体量——行星间相对比例与包含关系不受影响）、木星 10.97 R<sub>⊕</sub>（显示 2.59）、地球 0.4、月球轨道 60.3 R<sub>⊕</sub>（显示 3.81）、GEO 6.6 R<sub>⊕</sub>（显示 1.13）、地球轨道 23,481 R<sub>⊕</sub>（显示 101.4）、海王星 705,900 R<sub>⊕</sub>（显示 659）。若完全线性，太阳将达 43.7 单位、海王星轨道 9,400 单位而无法同屏。日月地公转/自转周期与轨道根数（偏心率/倾角/升交点/近日点）均为真实；日食/月食阴影经视觉放大；行星夜面加极弱环境反射（昼夜亮度比约 12:1）。<br><b>太阳物理</b>：光球 5778K 黄白色 + 临边昏暗 I(μ)=1−0.47(1−μ)−0.23(1−μ)² + Worley 对流胞元米粒 + 黑子；色球 Hα 656nm 薄层 + 针状体；日冕白光 K 冕（电子 Thomson 散射）+ 赤道 streamer / 极羽 / 冕洞，径向亮度按 Baumbach 幂律 r<sup>−6</sup>→r<sup>−2.5</sup>；真实日冕面亮度约光球百万分之一，此处为深空可读性压缩至约 5%，属视觉增强。<br>奥尔特云示意半径 460–640（真实 2,000–100,000 AU）。银河模式：太阳距银心约 2.6 万光年、约 230 km/s、周期约 2.3 亿年，尺寸示意。贴图来自 NASA/JPL，银河背景 © ESO/S. Brunier（eso0932a，CC BY 4.0），离线回退程序化。彗星/冥王星/谷神星轨道根数近似。
+</div>
+
+<!-- 【自由飞行提示】 -->
+<div id="fly-hint">自由飞行 · W/A/S/D 平移 · SPACE 上升 · C 下降 · SHIFT 加速 · 拖拽转向 · 滚轮调速 · V/ESC 退出</div>
+<div id="toast"></div>
+<!-- 【移动端摇杆】自由飞行模式下显示 -->
+<div id="joy"><div id="joy-thumb"></div></div>
+
+<!-- 【移动端底部堆叠收纳栏】≤760px 显示：三个 tab 切换对应抽屉 -->
+<nav id="mobile-tabs" class="glass">
+  <div class="mt-row">
+    <button class="mtbtn" data-tab="dock">视角 Views</button>
+    <button class="mtbtn" data-tab="info">详情 Info</button>
+    <button class="mtbtn" data-tab="bar">控制 Control</button>
+  </div>
+</nav>
+
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
