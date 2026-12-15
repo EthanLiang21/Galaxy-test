@@ -81,9 +81,9 @@ const sunMesh = new THREE.Mesh(
         float spot = max(texSpot * 0.55, noiseSpot * 0.6);
         // 光球色温：5778K 炽热黄白（真实太空影像呈暖金白，非灰白）；贴图明暗只作微调，避免斑驳
         float texLum = dot(base, vec3(0.299, 0.587, 0.114));
-        vec3 col = vec3(1.0, 0.72, 0.38) * (0.96 + 0.12 * texLum); // 中文注释：对齐 Spaces 基准版暖金色温（此前防过曝压暗过头）
-        col *= (0.88 + 0.24 * gran * uGran); // 中文注释：米粒对比增强，近景可辨对流胞元       // 米粒柔和起伏（发光的等离子体，不是固体颗粒）
-        col = mix(col, vec3(0.34, 0.15, 0.05), spot * 0.85);
+        vec3 col = vec3(1.0, 0.47, 0.09) * (0.86 + 0.30 * texLum); // 中文注释：饱和金橙，抵消 ACES+Bloom 去饱和 // 中文注释：金橙色温，避免奶白盘 // 中文注释：亮度再平衡——加深暖金色温、贴图明暗调制加倍，本体细节不再被过曝吞没
+        col *= (0.74 + 0.52 * gran * uGran); // 中文注释：米粒对比大幅增强——暗巷/亮胞心分明，近景对流胞元清晰可视
+        col = mix(col, vec3(0.26, 0.10, 0.03), spot * 0.92); // 中文注释：黑子压深，本体上可辨
         // 临边昏暗 I(μ)/I(1)=1-u(1-μ)-v(1-μ)²，u=.47 v=.23 @550nm
         vec3 V = normalize(cameraPosition - vPosW);
         float mu = clamp(dot(normalize(vN), V), 0.0, 1.0);
@@ -91,12 +91,12 @@ const sunMesh = new THREE.Mesh(
         float limb = 1.0 - 0.47*x - 0.23*x*x;
         col *= limb;
         // 临边色温红移：边缘更橙红（真实：短波临边昏暗更强）
-        col *= mix(vec3(1.0), vec3(1.0, 0.86, 0.68), x*x*0.7);
+        col *= mix(vec3(1.0), vec3(1.0, 0.76, 0.48), x*x*0.85); // 中文注释：临边橙红更明确，球体感/临边昏暗可视
         // 中文注释：盘心真实过曝——μ 大处向炽白黄偏移（5778K 核心亮度远超传感器动态范围），
         // 临边仍暖金且米粒/黑子细节保留，形成「亮核 + 金边」的恒星观感而非均匀白盘
-        col = mix(col, vec3(1.06, 0.99, 0.90), pow(mu, 2.2) * 0.22);
+        col = mix(col, vec3(1.05, 0.92, 0.74), pow(mu, 2.6) * 0.10); // 中文注释：盘心只轻微提亮，保留米粒/黑子，不再漂白
         // HDR 光球：亮度 2.9 远超 Bloom 阈值，ACES 滚降后核心炽白、边缘暖金分层
-        gl_FragColor = vec4(col * 2.1, 1.0); // 中文注释：略高于基准版 2.3，亮而不糊
+        gl_FragColor = vec4(col * 1.45, 1.0); // 中文注释：HDR 1.45 平衡点 // 中文注释：HDR 1.52——亮核震撼与本体细节的平衡点 // 中文注释：HDR 1.38——仍超 Bloom 阈值发光，ACES 后本体暖金细节完整（此前 2.1 过曝成白盘）
       }`
   })
 );
@@ -166,11 +166,11 @@ const coronaMesh = new THREE.Mesh(
         float h = p.y / r;                               // sin(纬度)
         float lat = abs(h);
         // Baumbach/K 冕径向亮度：内冕 r^-6 陡降，中冕 r^-2.5 缓降（真实观测拟合）
-        float inner = 1.8 * pow(r, -7.0);
+        float inner = 1.0 * pow(r, -7.0); // 中文注释：内冕陡降收敛，临边不再白环
         float outer = 0.09 * pow(r, -2.6);
         float radial = inner + outer;
         // 边缘增亮：视线积分路径 ∝ 1/sqrt(1-(R/r)²)；内冕紧贴光球处最亮
-        float limbBoost = 1.0 + 1.8 * exp(-(r - 1.0) * 5.0);
+        float limbBoost = 1.0 + 0.85 * exp(-(r - 1.0) * 5.0); // 中文注释：边缘增亮减半，柔化日食式白刺
         // 赤道 streamer：连续扁长羽毛（真实冕流是宽大扇形，非等间距尖刺）
         float eqBelt = exp(-pow(lat / 0.26, 2.0));
         float eqStr = fbm3(vec3(cos(ang)*5.0, sin(ang)*5.0, uTime*0.008));
@@ -179,18 +179,18 @@ const coronaMesh = new THREE.Mesh(
         float streamer = eqBelt * (0.5 + 0.75*eqStr + 0.55*rays);
         // 极羽：两极细直射线（开放场线），用不规则噪声打散周期性
         float polar = smoothstep(0.80, 0.98, lat) * (0.25 + 0.85*pow(fbm3(vec3(cos(ang)*18.0, sin(ang)*18.0, uTime*0.006)), 1.6));
-        float structure = 0.22 + streamer * 0.9 + polar * 0.7;
+        float structure = 0.26 + streamer * 0.8 + polar * 0.45; // 中文注释：极羽尖刺收敛、弥散底抬升，冕流更柔和
         // 冕洞：两极局地低密度（fast solar wind source）
         float hole = smoothstep(0.85, 0.99, lat) * smoothstep(0.45, 0.72, fbm3(vec3(cos(ang)*3.0, sin(ang)*3.0, 7.0)));
         structure *= 1.0 - 0.65 * hole;
         // K 冕白（电子散射）；F 冕（尘埃，r>2.3R☉ 主导）暖白
         float fMix = smoothstep(2.0, 3.2, r) * 0.45;
-        vec3 col = mix(vec3(1.0, 0.995, 0.985), vec3(1.0, 0.955, 0.88), fMix);
+        vec3 col = mix(vec3(1.0, 0.87, 0.64), vec3(1.0, 0.79, 0.50), fMix); // 中文注释：日冕暖金化，与光球同色系（视觉平衡，物理白光口径见注释）
         // 亮度映射：真实面亮度 ~1e-6 光球；此处按视觉可读压缩（ⓘ 标注为视觉增强）
-        float I = radial * limbBoost * structure * uDensity * 0.7; // 中文注释：日冕整体增亮，流光结构可读
+        float I = radial * limbBoost * structure * uDensity * 0.40; // 中文注释：日冕再收敛防白刺 // 中文注释：日冕收敛——流光结构可读但不糊住临边
         I = pow(I, 0.73);                                 // 动态范围压缩：内冕亮、外冕柔和可见
         I *= smoothstep(2.8, 2.15, r);                    // 外缘柔和淡出，避免硬裁剪
-        I = min(I, 1.1);                                  // 中文注释：内冕允许喂入 Bloom，外冕仍柔和
+        I = min(I, 0.55);                                 // 中文注释：内冕峰值受控，不再与光球一起过曝
         gl_FragColor = vec4(col * I, I);
       }`
   })
@@ -224,11 +224,11 @@ const haloShell = new THREE.Mesh(
         float azim = 0.72 + 0.55 * fbm3(vec3(cos(ang)*3.1, sin(ang)*3.1, uTime*0.01));
         // ① 炽白内缘：贴光球边界，峰值受控且衰减展宽，柔和淡入避免硬边
         float edgeFade = smoothstep(0.97, 1.01, r);    // 从 0 平滑升到 1，消除硬圆环
-        float inner = 0.34 * exp(-(r - 1.0) * 12.0);
+        float inner = 0.17 * exp(-(r - 1.0) * 12.0); // 中文注释：炽白内缘减半，临边/色球可视
         // ② 暖金主晕：中距离主导辉光（幂律衰减）
-        float mainGlow = 0.30 * pow(r, -3.2);
+        float mainGlow = 0.22 * pow(r, -3.2); // 中文注释：暖金主晕回补，震撼层次 // 中文注释：暖金主晕收敛，保留层次不吞本体
         // ③ 柔光翼：大尺度极低亮度散射
-        float wing = 0.08 * pow(r, -1.8);
+        float wing = 0.065 * pow(r, -1.8);
         float glow = (inner + mainGlow + wing) * smoothstep(2.3, 1.8, r) * edgeFade * azim * uBoost;
         // 中文注释：克制色散——内缘近白金、外缘深橙，模拟镜头色差边缘
         vec3 color = mix(vec3(1.0, 0.88, 0.62), vec3(1.0, 0.55, 0.20), smoothstep(1.0, 2.2, r));
@@ -259,7 +259,7 @@ const streakMesh = new THREE.Mesh(
         float horiz = pow(max(0.0, 1.0 - abs(p.x) * 2.0), 2.6); // 横向长尾衰减
         float core = exp(-pow(p.x * 7.0, 2.0)) * exp(-pow(p.y * 5.0, 2.0));
         float flicker = 0.92 + 0.08 * sin(uTime * 2.3);         // 极轻微呼吸，避免死板
-        float I = (vert * horiz * 0.30 + core * 0.28) * uFade * flicker;
+        float I = (vert * horiz * 0.15 + core * 0.05) * uFade * flicker; // 中文注释：光条核心不洗盘心 // 中文注释：横向光条收敛，电影感保留不糊盘心
         vec3 col = mix(vec3(1.0, 0.82, 0.55), vec3(0.62, 0.76, 1.0), smoothstep(0.12, 0.5, abs(p.x)));
         gl_FragColor = vec4(col * I, I);
       }`

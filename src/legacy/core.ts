@@ -28,9 +28,9 @@ const SAVE_KEY = 'solsys-v6-settings';
 /* 画质档：dpr 控制分辨率缩放（直接决定 Shader 片元开销）；
    solarGran 控制米粒组织采样强度；后处理仅中高档启用。日冕为单 quad，开销恒定。 */
 const QUALITY = {
-  low:   { key:'low',   dpr: 1,   seg: 32, stars: 1400, belt: 600,  oort: 1200, aniso: 1, solarGran: 0.6, wind: 500,  bloom: { strength: .45, radius: .5, threshold: 1.15 } },
-  mid:   { key:'mid',   dpr: 1.5, seg: 48, stars: 2600, belt: 1100, oort: 2200, aniso: 4, solarGran: 1.0, wind: 1300, bloom: { strength: .55, radius: .58, threshold: 1.12 } },
-  ultra: { key:'ultra', dpr: 0,   seg: 72, stars: 5000, belt: 1800, oort: 3600, aniso: 8, solarGran: 1.0, wind: 2600, bloom: { strength: .8, radius: .68, threshold: 1.08 } },
+  low:   { key:'low',   dpr: 1,   seg: 32, stars: 1400, belt: 600,  oort: 1200, aniso: 1, solarGran: 0.6, wind: 500,  bloom: { strength: .34, radius: .45, threshold: 1.02 } },
+  mid:   { key:'mid',   dpr: 1.5, seg: 48, stars: 2600, belt: 1100, oort: 2200, aniso: 4, solarGran: 1.0, wind: 1300, bloom: { strength: .38, radius: .48, threshold: 1.05 } },
+  ultra: { key:'ultra', dpr: 0,   seg: 72, stars: 5000, belt: 1800, oort: 3600, aniso: 8, solarGran: 1.0, wind: 2600, bloom: { strength: .44, radius: .52, threshold: 1.02 } },
 };
 // 设置不落盘：仅从 URL hash 读取画质档（#q=low|mid|ultra），其余用默认值
 let saved = {};

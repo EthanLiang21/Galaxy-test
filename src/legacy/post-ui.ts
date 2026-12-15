@@ -10,7 +10,7 @@ if (Q.bloom){
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), Q.bloom.strength, Q.bloom.radius, Q.bloom.threshold));
   // 中文注释：第二层大半径 Bloom——太阳的大尺度辉光翼（PSF 散射），低画质跳过保帧率
   if (Q.key !== 'low')
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .18, .92, 1.25));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .09, .85, 1.15)); // 中文注释：大半径辉光翼减半，震撼保留、本体不糊
   // 中文注释：引力透镜后期（仅银河模式启用）——屏幕空间弯曲银心周围星光，
   // 独立实现的艺术化近似：偏折角随距黑洞投影中心距离衰减，阴影区压黑。
   lensPass = new THREE.ShaderPass({
